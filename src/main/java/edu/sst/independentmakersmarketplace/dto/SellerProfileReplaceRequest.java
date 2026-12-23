@@ -2,37 +2,42 @@ package edu.sst.independentmakersmarketplace.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 public class SellerProfileReplaceRequest {
 
     @NotBlank(message = "Shop name is required")
-    @Size(max = 100, message = "Shop name must not exceed 100 characters")
+    @Size(min = 2, max = 100, message = "Shop name must be between 2 and 100 characters")
     private String shopName;
 
     @NotBlank(message = "Email is required")
-    @Email(message = "Email must be valid")
+    @Email(message = "Email must be a valid email address")
+    @Size(max = 254, message = "Email must not exceed 254 characters")
     private String email;
 
     @NotBlank(message = "Description is required")
-    @Size(max = 1000, message = "Description must not exceed 1000 characters")
+    @Size(min = 5, max = 1000, message = "Description must be between 5 and 1000 characters")
     private String description;
 
-    @NotEmpty(message = "At least one tag is required")
-    private Set<String> tags = new HashSet<>();
+    @NotNull(message = "Tags collection is required")
+    @Size(max = 10, message = "At most 10 tags are allowed")
+    private Set<
+            @NotBlank(message = "Tag must not be blank")
+            @Size(min = 1, max = 40, message = "Tag must be between 1 and 40 characters")
+            String> tags;
 
     public SellerProfileReplaceRequest() {
     }
 
     public SellerProfileReplaceRequest(String shopName, String email, String description, Set<String> tags) {
-        this.shopName = shopName;
-        this.email = email;
-        this.description = description;
-        this.tags = tags != null ? tags : new HashSet<>();
+        setShopName(shopName);
+        setEmail(email);
+        setDescription(description);
+        setTags(tags);
     }
 
     public String getShopName() {
@@ -40,7 +45,7 @@ public class SellerProfileReplaceRequest {
     }
 
     public void setShopName(String shopName) {
-        this.shopName = shopName;
+        this.shopName = shopName != null ? shopName.trim() : null;
     }
 
     public String getEmail() {
@@ -48,7 +53,7 @@ public class SellerProfileReplaceRequest {
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = email != null ? email.trim() : null;
     }
 
     public String getDescription() {
@@ -56,7 +61,7 @@ public class SellerProfileReplaceRequest {
     }
 
     public void setDescription(String description) {
-        this.description = description;
+        this.description = description != null ? description.trim() : null;
     }
 
     public Set<String> getTags() {
@@ -64,6 +69,14 @@ public class SellerProfileReplaceRequest {
     }
 
     public void setTags(Set<String> tags) {
-        this.tags = tags != null ? tags : new HashSet<>();
+        if (tags == null) {
+            this.tags = null;
+            return;
+        }
+        Set<String> trimmed = new LinkedHashSet<>();
+        for (String tag : tags) {
+            trimmed.add(tag != null ? tag.trim() : null);
+        }
+        this.tags = trimmed;
     }
 }
