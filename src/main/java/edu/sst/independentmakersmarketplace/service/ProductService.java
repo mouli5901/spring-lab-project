@@ -7,16 +7,17 @@ import edu.sst.independentmakersmarketplace.dto.ProductReplaceRequest;
 import edu.sst.independentmakersmarketplace.dto.ProductResponse;
 import edu.sst.independentmakersmarketplace.entity.Product;
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
+import edu.sst.independentmakersmarketplace.exception.InvalidRequestException;
+import edu.sst.independentmakersmarketplace.exception.ProductNotFoundException;
+import edu.sst.independentmakersmarketplace.exception.SellerProfileNotFoundException;
 import edu.sst.independentmakersmarketplace.repository.ProductRepository;
 import edu.sst.independentmakersmarketplace.repository.SellerProfileRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashSet;
 import java.util.List;
@@ -35,7 +36,7 @@ public class ProductService {
     @Transactional
     public ProductResponse create(ProductCreateRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product request must not be null");
+            throw new InvalidRequestException("Product request must not be null");
         }
 
         SellerProfile owner = findOwnerOrThrow(request.getOwnerId());
@@ -66,7 +67,7 @@ public class ProductService {
     @Transactional
     public ProductResponse replace(Long id, ProductReplaceRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product request must not be null");
+            throw new InvalidRequestException("Product request must not be null");
         }
 
         Product existingProduct = findProductOrThrow(id);
@@ -84,34 +85,52 @@ public class ProductService {
     @Transactional
     public ProductResponse patch(Long id, ProductPatchRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product patch request must not be null");
+            throw new InvalidRequestException("Product patch request must not be null");
         }
 
         Product existingProduct = findProductOrThrow(id);
 
-        if (request.getName() != null) {
-            if (request.getName().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product name must not be blank");
+        if (request.isNameProvided()) {
+            if (request.getName() == null || request.getName().isBlank()) {
+                throw new InvalidRequestException("Product name must not be null or blank when provided");
             }
+        }
+
+        if (request.isDescriptionProvided()) {
+            if (request.getDescription() == null || request.getDescription().isBlank()) {
+                throw new InvalidRequestException("Description must not be null or blank when provided");
+            }
+        }
+
+        if (request.isTagsProvided()) {
+            if (request.getTags() == null) {
+                throw new InvalidRequestException("Tags must not be null when provided");
+            }
+            for (String tag : request.getTags()) {
+                if (tag == null || tag.isBlank()) {
+                    throw new InvalidRequestException("Tags must not contain null or blank elements");
+                }
+            }
+        }
+
+        SellerProfile newOwner = null;
+        if (request.isOwnerIdProvided()) {
+            if (request.getOwnerId() == null || request.getOwnerId() <= 0) {
+                throw new InvalidRequestException("Owner ID must be positive when provided");
+            }
+            newOwner = findOwnerOrThrow(request.getOwnerId());
+        }
+
+        if (request.isNameProvided()) {
             existingProduct.setName(request.getName());
         }
-
-        if (request.getDescription() != null) {
-            if (request.getDescription().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Description must not be blank");
-            }
+        if (request.isDescriptionProvided()) {
             existingProduct.setDescription(request.getDescription());
         }
-
-        if (request.getTags() != null) {
-            if (request.getTags().isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tags must not be empty when provided");
-            }
+        if (request.isTagsProvided()) {
             existingProduct.setTags(new HashSet<>(request.getTags()));
         }
-
-        if (request.getOwnerId() != null) {
-            SellerProfile newOwner = findOwnerOrThrow(request.getOwnerId());
+        if (request.isOwnerIdProvided()) {
             existingProduct.setOwner(newOwner);
         }
 
@@ -139,16 +158,14 @@ public class ProductService {
 
     private Product findProductOrThrow(Long id) {
         return productRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new ProductNotFoundException(
                         "Product not found with id: " + id
                 ));
     }
 
     private SellerProfile findOwnerOrThrow(Long ownerId) {
         return sellerProfileRepository.findById(ownerId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new SellerProfileNotFoundException(
                         "Seller profile not found with id: " + ownerId
                 ));
     }

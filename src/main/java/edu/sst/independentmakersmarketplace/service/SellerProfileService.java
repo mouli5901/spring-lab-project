@@ -6,15 +6,16 @@ import edu.sst.independentmakersmarketplace.dto.SellerProfilePatchRequest;
 import edu.sst.independentmakersmarketplace.dto.SellerProfileReplaceRequest;
 import edu.sst.independentmakersmarketplace.dto.SellerProfileResponse;
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
+import edu.sst.independentmakersmarketplace.exception.DuplicateSellerProfileEmailException;
+import edu.sst.independentmakersmarketplace.exception.InvalidRequestException;
+import edu.sst.independentmakersmarketplace.exception.SellerProfileNotFoundException;
 import edu.sst.independentmakersmarketplace.repository.SellerProfileRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashSet;
 import java.util.List;
@@ -31,12 +32,11 @@ public class SellerProfileService {
     @Transactional
     public SellerProfileResponse create(SellerProfileCreateRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seller profile request must not be null");
+            throw new InvalidRequestException("Seller profile request must not be null");
         }
 
         if (sellerProfileRepository.findByEmailIgnoreCase(request.getEmail()).isPresent()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
+            throw new DuplicateSellerProfileEmailException(
                     "A seller profile with email '" + request.getEmail() + "' already exists"
             );
         }
@@ -67,7 +67,7 @@ public class SellerProfileService {
     @Transactional
     public SellerProfileResponse replace(Long id, SellerProfileReplaceRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seller profile request must not be null");
+            throw new InvalidRequestException("Seller profile request must not be null");
         }
 
         SellerProfile existingSeller = findSellerOrThrow(id);
@@ -85,37 +85,51 @@ public class SellerProfileService {
     @Transactional
     public SellerProfileResponse patch(Long id, SellerProfilePatchRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seller profile patch request must not be null");
+            throw new InvalidRequestException("Seller profile patch request must not be null");
         }
 
         SellerProfile existingSeller = findSellerOrThrow(id);
 
-        if (request.getShopName() != null) {
-            if (request.getShopName().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shop name must not be blank");
+        if (request.isShopNameProvided()) {
+            if (request.getShopName() == null || request.getShopName().isBlank()) {
+                throw new InvalidRequestException("Shop name must not be null or blank when provided");
             }
-            existingSeller.setShopName(request.getShopName());
         }
 
-        if (request.getEmail() != null) {
-            if (request.getEmail().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email must not be blank");
+        if (request.isEmailProvided()) {
+            if (request.getEmail() == null || request.getEmail().isBlank()) {
+                throw new InvalidRequestException("Email must not be null or blank when provided");
             }
             ensureEmailAvailableForSeller(request.getEmail(), id);
+        }
+
+        if (request.isDescriptionProvided()) {
+            if (request.getDescription() == null || request.getDescription().isBlank()) {
+                throw new InvalidRequestException("Description must not be null or blank when provided");
+            }
+        }
+
+        if (request.isTagsProvided()) {
+            if (request.getTags() == null) {
+                throw new InvalidRequestException("Tags must not be null when provided");
+            }
+            for (String tag : request.getTags()) {
+                if (tag == null || tag.isBlank()) {
+                    throw new InvalidRequestException("Tags must not contain null or blank elements");
+                }
+            }
+        }
+
+        if (request.isShopNameProvided()) {
+            existingSeller.setShopName(request.getShopName());
+        }
+        if (request.isEmailProvided()) {
             existingSeller.setEmail(request.getEmail());
         }
-
-        if (request.getDescription() != null) {
-            if (request.getDescription().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Description must not be blank");
-            }
+        if (request.isDescriptionProvided()) {
             existingSeller.setDescription(request.getDescription());
         }
-
-        if (request.getTags() != null) {
-            if (request.getTags().isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tags must not be empty when provided");
-            }
+        if (request.isTagsProvided()) {
             existingSeller.setTags(new HashSet<>(request.getTags()));
         }
 
@@ -135,8 +149,7 @@ public class SellerProfileService {
 
     private SellerProfile findSellerOrThrow(Long id) {
         return sellerProfileRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new SellerProfileNotFoundException(
                         "Seller profile not found with id: " + id
                 ));
     }
@@ -145,8 +158,7 @@ public class SellerProfileService {
         sellerProfileRepository.findByEmailIgnoreCase(email)
                 .ifPresent(otherSeller -> {
                     if (!otherSeller.getId().equals(currentSellerId)) {
-                        throw new ResponseStatusException(
-                                HttpStatus.CONFLICT,
+                        throw new DuplicateSellerProfileEmailException(
                                 "A seller profile with email '" + email + "' already exists"
                         );
                     }
