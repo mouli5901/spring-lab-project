@@ -1,6 +1,7 @@
 package edu.sst.independentmakersmarketplace.service;
 
 import edu.sst.independentmakersmarketplace.dto.ProductCreateRequest;
+import edu.sst.independentmakersmarketplace.dto.ProductPageResponse;
 import edu.sst.independentmakersmarketplace.dto.ProductPatchRequest;
 import edu.sst.independentmakersmarketplace.dto.ProductReplaceRequest;
 import edu.sst.independentmakersmarketplace.dto.ProductResponse;
@@ -8,6 +9,10 @@ import edu.sst.independentmakersmarketplace.entity.Product;
 import edu.sst.independentmakersmarketplace.entity.SellerProfile;
 import edu.sst.independentmakersmarketplace.repository.ProductRepository;
 import edu.sst.independentmakersmarketplace.repository.SellerProfileRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,11 +51,10 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> findAll() {
-        return productRepository.findAll()
-                .stream()
-                .map(this::toResponse)
-                .toList();
+    public ProductPageResponse findAll(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
+        Page<Product> result = productRepository.findAll(pageable);
+        return toPageResponse(result);
     }
 
     @Transactional(readOnly = true)
@@ -116,23 +120,21 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> searchByTag(String tag) {
+    public ProductPageResponse searchByTag(String tag, int page, int size) {
         if (tag == null || tag.isBlank()) {
-            return List.of();
+            return new ProductPageResponse(List.of(), page, size, 0L, 0, true, true);
         }
-        return productRepository.findDistinctByTag(tag.trim())
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
+        Page<Product> result = productRepository.findDistinctByTag(tag.trim(), pageable);
+        return toPageResponse(result);
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> findByOwnerId(Long ownerId) {
+    public ProductPageResponse findByOwnerId(Long ownerId, int page, int size) {
         findOwnerOrThrow(ownerId);
-        return productRepository.findByOwner_Id(ownerId)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
+        Page<Product> result = productRepository.findByOwner_Id(ownerId, pageable);
+        return toPageResponse(result);
     }
 
     private Product findProductOrThrow(Long id) {
@@ -158,6 +160,22 @@ public class ProductService {
                 product.getDescription(),
                 new HashSet<>(product.getTags()),
                 product.getOwner().getId()
+        );
+    }
+
+    private ProductPageResponse toPageResponse(Page<Product> result) {
+        List<ProductResponse> content = result.getContent()
+                .stream()
+                .map(this::toResponse)
+                .toList();
+        return new ProductPageResponse(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isFirst(),
+                result.isLast()
         );
     }
 }
